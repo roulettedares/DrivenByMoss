@@ -121,13 +121,6 @@ public class DevicePresetsMode extends AbstractParameterMode<SLControlSurface, S
     {
         final ITextDisplay d = this.surface.getTextDisplay ().clear ();
 
-        if (!this.model.hasSelectedDevice ())
-        {
-            d.setRow (0, "                       Please select a device...                       ");
-            d.done (0).done (1);
-            return;
-        }
-
         final IBrowser browser = this.model.getBrowser ();
         if (!browser.isActive ())
         {
