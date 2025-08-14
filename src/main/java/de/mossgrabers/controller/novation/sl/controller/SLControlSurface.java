@@ -112,6 +112,7 @@ public class SLControlSurface extends AbstractControlSurface<SLConfiguration>
 
     public static final int     MKII_BUTTON_STATE_OFF      = 0;
     public static final int     MKII_BUTTON_STATE_ON       = 1;
+    public static final int     MKII_SHIFT                 = 84;
 
     public static final String  SYSEX_HEADER               = "F0 00 20 29 03 03 12 00 04 00 ";
     private static final String SYSEX_AUTOMAP_ON           = SYSEX_HEADER + "01 01 F7";

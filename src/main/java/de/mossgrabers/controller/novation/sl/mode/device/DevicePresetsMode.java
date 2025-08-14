@@ -26,13 +26,16 @@ import de.mossgrabers.framework.utils.StringUtils;
  */
 public class DevicePresetsMode extends AbstractParameterMode<SLControlSurface, SLConfiguration, IItem>
 {
-    /** No selection. */
-    public static final int  SELECTION_OFF    = 0;
-    private static final int SELECTION_PRESET = 1;
-    private static final int SELECTION_FILTER = 2;
 
-    private int              selectionMode;
-    private int              filterColumn;
+    /** Selection modes. */
+    public static final int SELECTION_OVERVIEW = 0;
+    public static final int SELECTION_RESULT = 1;
+    public static final int SELECTION_FILTER = 2;
+    public static final int SELECTION_CONTENT_TYPE = 3;
+
+    private int selectionMode;
+    private int filterColumn;
+    private int contentTypeIndex;
 
 
     /**
@@ -41,78 +44,144 @@ public class DevicePresetsMode extends AbstractParameterMode<SLControlSurface, S
      * @param surface The surface
      * @param model The model
      */
+
     public DevicePresetsMode (final SLControlSurface surface, final IModel model)
     {
         super ("Browser", surface, model);
-
-        this.selectionMode = SELECTION_OFF;
+        this.selectionMode = SELECTION_OVERVIEW;
         this.filterColumn = 0;
+        this.contentTypeIndex = 0;
+
+        // Set browser to VST plugins first if available
+        final IBrowser browser = model.getBrowser();
+        if (browser != null && browser.isActive()) {
+            String[] types = browser.getContentTypeNames();
+            for (int i = 0; i < types.length; i++) {
+                if (types[i].toLowerCase().contains("vst") || types[i].toLowerCase().contains("plugin")) {
+                    while (browser.getSelectedContentTypeIndex() != i) {
+                        if (browser.getSelectedContentTypeIndex() < i)
+                            browser.nextContentType();
+                        else
+                            browser.previousContentType();
+                    }
+                    this.contentTypeIndex = i;
+                    break;
+                }
+            }
+        }
     }
+
+    // /** {@inheritDoc} */
+    // @Override
+    // public void onKnobValue (final int index, final int value)
+    // {
+    //     final boolean isInc = this.model.getValueChanger ().isIncrease (value);
+
+    //     final IBrowser browser = this.model.getBrowser ();
+    //     if (browser == null)
+    //         return;
+
+    //     switch (index)
+    //     {
+    //         case 0:
+    //         case 1:
+    //             if (isInc)
+    //                 browser.nextContentType ();
+    //             else
+    //                 browser.previousContentType ();
+    //             break;
+    //         case 2:
+    //         case 3:
+    //             if (isInc)
+    //                 browser.selectNextFilterColumn ();
+    //             else
+    //                 browser.selectPreviousFilterColumn ();
+    //             break;
+    //         case 4:
+    //         case 5:
+    //             if (isInc)
+    //                 browser.getSelectedFilterColumn ().selectNextItem ();
+    //             else
+    //                 browser.getSelectedFilterColumn ().selectPreviousItem ();
+    //             break;
+    //         case 6:
+    //         case 7:
+    //             if (isInc)
+    //                 browser.selectNextResult ();
+    //             else
+    //                 browser.selectPreviousResult ();
+    //             break;
+    //         default:
+    //             // Not used
+    //             break;
+    //     }
+    // }
 
 
     /** {@inheritDoc} */
     @Override
     public void onButton (final int row, final int index, final ButtonEvent event)
     {
+        final IBrowser browser = this.model.getBrowser ();
+        if (browser == null || !browser.isActive ())
+            return;
+
         switch (this.selectionMode)
         {
-            case DevicePresetsMode.SELECTION_OFF:
-                if (index < 2)
-                    this.navigatePresets (index == 1);
-                else
-                {
-                    this.selectionMode = DevicePresetsMode.SELECTION_FILTER;
+            case SELECTION_OVERVIEW:
+                // 0/1: switch content type, 2-7: select filter columns
+                if (index == 0 && browser.hasPreviousContentType ()) {
+                    browser.previousContentType ();
+                    this.contentTypeIndex = browser.getSelectedContentTypeIndex ();
+                } else if (index == 1 && browser.hasNextContentType ()) {
+                    browser.nextContentType ();
+                    this.contentTypeIndex = browser.getSelectedContentTypeIndex ();
+                } else if (index >= 2 && index < 2 + browser.getFilterColumnCount ()) {
                     this.filterColumn = index - 2;
+                    this.selectionMode = SELECTION_FILTER;
+                } else if (index == 7) {
+                    this.selectionMode = SELECTION_RESULT;
                 }
                 break;
 
-            case DevicePresetsMode.SELECTION_PRESET:
-                switch (index)
-                {
-                    // Down
-                    case 0:
-                        this.navigatePresets (false);
-                        break;
-                    // Up
-                    case 1:
-                        this.navigatePresets (true);
-                        break;
-                    // Commit
-                    case 7:
-                        this.model.getBrowser ().stopBrowsing (true);
-                        this.surface.getModeManager ().setActive (Modes.TRACK_DETAILS);
-                        this.selectionMode = DevicePresetsMode.SELECTION_OFF;
-                        break;
-                    // All other buttons return to Browse
-                    default:
-                        this.selectionMode = DevicePresetsMode.SELECTION_OFF;
-                        break;
+            case SELECTION_CONTENT_TYPE:
+                // Not used, fallback to overview
+                this.selectionMode = SELECTION_OVERVIEW;
+                break;
+
+            case SELECTION_FILTER:
+                // 0/1: navigate filter items, 6: back to overview
+                if (index == 0) {
+                    browser.selectPreviousFilterItem (this.filterColumn);
+                } else if (index == 1) {
+                    browser.selectNextFilterItem (this.filterColumn);
+                } else if (index == 6) {
+                    this.selectionMode = SELECTION_OVERVIEW;
+                } else if (index == 7) {
+                    this.selectionMode = SELECTION_RESULT;
                 }
                 break;
 
-            case DevicePresetsMode.SELECTION_FILTER:
-                switch (index)
-                {
-                    // Down
-                    case 0:
-                        this.navigateFilters (this.filterColumn, false);
-                        break;
-                    // Up
-                    case 1:
-                        this.navigateFilters (this.filterColumn, true);
-                        break;
-                    // All other buttons return to Browse
-                    default:
-                        this.selectionMode = DevicePresetsMode.SELECTION_OFF;
-                        break;
+            case SELECTION_RESULT:
+                // 0/1: navigate results, 6: back to overview, 7: commit
+                if (index == 0) {
+                    browser.selectPreviousResult ();
+                } else if (index == 1) {
+                    browser.selectNextResult ();
+                } else if (index == 6) {
+                    this.selectionMode = SELECTION_OVERVIEW;
+                } else if (index == 7) {
+                    browser.stopBrowsing (true);
+                    this.surface.getModeManager ().setActive (Modes.TRACK_DETAILS);
+                    this.selectionMode = SELECTION_OVERVIEW;
                 }
                 break;
 
             default:
-                // Not used
                 break;
         }
     }
+
 
 
     /** {@inheritDoc} */
@@ -120,44 +189,34 @@ public class DevicePresetsMode extends AbstractParameterMode<SLControlSurface, S
     public void updateDisplay ()
     {
         final ITextDisplay d = this.surface.getTextDisplay ().clear ();
-
         final IBrowser browser = this.model.getBrowser ();
-        if (!browser.isActive ())
-        {
+        if (!browser.isActive ()) {
             d.setRow (0, "                     No active Browsing Session.                       ");
             d.setRow (1, "                        Press Browse again...                          ");
             d.done (0).done (1);
             return;
         }
 
-        String selectedResult;
         switch (this.selectionMode)
         {
-            case DevicePresetsMode.SELECTION_OFF:
-                selectedResult = browser.getSelectedResult ();
-                d.setBlock (0, 0, "Preset:").setBlock (1, 0, selectedResult == null ? "None" : selectedResult);
-                for (int i = 0; i < 6; i++)
-                {
+            case SELECTION_OVERVIEW:
+                // Show content type overview and filter columns
+                String contentType = browser.getSelectedContentType ();
+                d.setBlock (0, 0, "Type:").setBlock (1, 0, contentType);
+                String[] filterNames = browser.getFilterColumnNames ();
+                for (int i = 0; i < browser.getFilterColumnCount (); i++) {
                     final IBrowserColumn column = browser.getFilterColumn (i);
-                    final String columnName = column.doesExist () ? StringUtils.shortenAndFixASCII (column.getName () + ":", 8) : "";
+                    final String columnName = column.doesExist () ? StringUtils.shortenAndFixASCII (filterNames[i] + ":", 8) : "";
                     d.setCell (0, 2 + i, columnName).setCell (1, 2 + i, column.doesCursorExist () ? column.getCursorName () : "");
                 }
                 break;
 
-            case DevicePresetsMode.SELECTION_PRESET:
-                final IBrowserColumnItem [] results = browser.getResultColumnItems ();
-                for (int i = 0; i < 16; i++)
-                    d.setCell (i % 2, i / 2, (results[i].isSelected () ? SLDisplay.RIGHT_ARROW : " ") + results[i].getName ());
-                break;
-
-            case DevicePresetsMode.SELECTION_FILTER:
-                final IBrowserColumnItem [] items = browser.getFilterColumn (this.filterColumn).getItems ();
-                for (int i = 0; i < 16; i++)
-                {
+            case SELECTION_FILTER:
+                final IBrowserColumnItem[] items = browser.getFilterColumn (this.filterColumn).getItems ();
+                for (int i = 0; i < browser.getNumFilterColumnEntries (); i++) {
                     final String name = StringUtils.fixASCII (items[i].getName ());
                     String text = (items[i].isSelected () ? SLDisplay.RIGHT_ARROW : " ") + name + "                ";
-                    if (!name.isEmpty ())
-                    {
+                    if (!name.isEmpty ()) {
                         final String hitStr = "(" + items[i].getHitCount () + ")";
                         text = text.substring (0, 17 - hitStr.length ()) + hitStr;
                     }
@@ -165,49 +224,18 @@ public class DevicePresetsMode extends AbstractParameterMode<SLControlSurface, S
                 }
                 break;
 
+            case SELECTION_RESULT:
+                final IBrowserColumnItem[] results = browser.getResultColumnItems ();
+                for (int i = 0; i < browser.getNumResults (); i++) {
+                    d.setCell (i % 2, i / 2, (results[i].isSelected () ? SLDisplay.RIGHT_ARROW : " ") + results[i].getName ());
+                }
+                break;
+
             default:
-                // Not used
                 break;
         }
         d.done (0).done (1);
     }
-
-
-    /**
-     * Navigate to the next or previous result item.
-     *
-     * @param moveUp True to move up
-     */
-    public void navigatePresets (final boolean moveUp)
-    {
-        this.selectionMode = DevicePresetsMode.SELECTION_PRESET;
-        final IBrowser browser = this.model.getBrowser ();
-        if (!browser.isActive ())
-            return;
-        if (moveUp)
-            browser.selectNextResult ();
-        else
-            browser.selectPreviousResult ();
-    }
-
-
-    /**
-     * Navigate to the next or previous filter item.
-     *
-     * @param filterNumber The number of the filter column
-     * @param moveUp True to move up
-     */
-    public void navigateFilters (final int filterNumber, final boolean moveUp)
-    {
-        final IBrowser browser = this.model.getBrowser ();
-        if (!browser.isActive ())
-            return;
-        if (moveUp)
-            browser.selectNextFilterItem (this.filterColumn);
-        else
-            browser.selectPreviousFilterItem (this.filterColumn);
-    }
-
 
     /**
      * Get the current selection mode.
@@ -218,4 +246,7 @@ public class DevicePresetsMode extends AbstractParameterMode<SLControlSurface, S
     {
         return this.selectionMode;
     }
+
+
+    // Navigation is now handled in onButton for all browser features.
 }

@@ -401,21 +401,25 @@ public class ControlView extends ControlOnlyView<SLControlSurface, SLConfigurati
         // Button row 2: Track toggles / Browse
         if (Modes.BROWSER.equals (mode))
         {
-            final int selMode = ((DevicePresetsMode) this.surface.getModeManager ().get (Modes.BROWSER)).getSelectionMode ();
+            final DevicePresetsMode browserMode = (DevicePresetsMode) this.surface.getModeManager ().get (Modes.BROWSER);
+            final int selMode = browserMode.getSelectionMode ();
 
+            // Button coloring logic for browser mode
             switch (buttonID)
             {
-                case ROW2_1:
-                case ROW2_2:
-                case ROW2_8:
-                    return SLControlSurface.MKII_BUTTON_STATE_ON;
+                case ROW2_1: // Previous content type
+                    return selMode == DevicePresetsMode.SELECTION_OVERVIEW ? SLControlSurface.MKII_BUTTON_STATE_ON : SLControlSurface.MKII_BUTTON_STATE_OFF;
+                case ROW2_2: // Next content type
+                    return selMode == DevicePresetsMode.SELECTION_OVERVIEW ? SLControlSurface.MKII_BUTTON_STATE_ON : SLControlSurface.MKII_BUTTON_STATE_OFF;
                 case ROW2_3:
                 case ROW2_4:
                 case ROW2_5:
                 case ROW2_6:
                 case ROW2_7:
-                    return selMode == DevicePresetsMode.SELECTION_OFF ? SLControlSurface.MKII_BUTTON_STATE_ON : SLControlSurface.MKII_BUTTON_STATE_OFF;
-
+                    // Filter columns active in overview or filter mode
+                    return (selMode == DevicePresetsMode.SELECTION_OVERVIEW || selMode == DevicePresetsMode.SELECTION_FILTER) ? SLControlSurface.MKII_BUTTON_STATE_ON : SLControlSurface.MKII_BUTTON_STATE_OFF;
+                case ROW2_8: // Enter result selection
+                    return selMode == DevicePresetsMode.SELECTION_RESULT ? SLControlSurface.MKII_BUTTON_STATE_ON : SLControlSurface.MKII_BUTTON_STATE_OFF;
                 default:
                     // Fall through
                     break;
